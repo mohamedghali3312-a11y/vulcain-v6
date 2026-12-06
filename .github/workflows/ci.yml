@@ -1,4 +1,4 @@
-name: VULCAIN v6.0 C99+OpenMP CI
+name: VULCAIN v6.4 C99+OpenMP & LaTeX CI
 
 on:
   push:
@@ -11,24 +11,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile VULCAIN v6.0 C99 + OpenMP engine & shared library
+      - name: Compile VULCAIN v6.4 C99 + OpenMP engine & shared library
         run: |
           gcc -O3 -std=c99 -Wall -Wextra -fopenmp -frounding-math -fPIC vulcain_v6.c -o vulcain_v6 -lm
           gcc -O3 -std=c99 -Wall -Wextra -fopenmp -frounding-math -fPIC -shared vulcain_v6.c -o libvulcainv6.so -lm
-      - name: Run native C99 self-test (Stages 1, 2 & 3)
+      - name: Run native C99 self-test
         run: ./vulcain_v6
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Execute Python bridge, benchmarks & generate plots
+      - name: Execute benchmarks, plots & Riemann lab
         run: |
           pip install numpy matplotlib
           python benchmark_v6.py
           python plot_benchmarks.py
           python riemann_lab.py
-      - name: Upload benchmark figure artifact
+      - name: Compile LaTeX manuscript to PDF
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: vulcain_v6_4_paper.tex
+      - name: Upload benchmark plots & compiled PDF
         uses: actions/upload-artifact@v4
         with:
-          name: vulcain-v6-benchmark-plots
-          path: vulcain_v6_benchmarks.png
+          name: vulcain-v6-4-release-bundle
+          path: |
+            vulcain_v6_benchmarks.png
+            vulcain_v6_4_paper.pdf
