@@ -365,3 +365,7 @@ int main(void) {
            iters, certified);
     return (n_found == 2 && c[0] == 4 && c[1] == 13 && c[2] == 28 && certified == 1) ? 0 : 1;
 }
+    return all_disjoint;
+}
+
+int main(void) {
