@@ -20,10 +20,6 @@
 
 #pragma STDC FENV_ACCESS ON
 
-/* =========================================================================
- * STAGE 1: O(1)-MEMORY DISCRETE ANVIL (L1 WHEEL, PROTH, MONTGOMERY NTT)
- * ========================================================================= */
-
 #define V4 2310u
 #define WHEEL_SIZE 480u
 #define W_5_12 131710070791ULL
@@ -176,10 +172,6 @@ void ntt_cyclic_mul_c99(const uint64_t *a, const uint64_t *b, uint64_t *out, uin
 
     free(fa); free(fb);
 }
-/* =========================================================================
- * STAGES 2 & 3: 106-BIT EFT, OPENMP ABERTH-EHRLICH & IEEE-754 CERTIFICATION
- * ========================================================================= */
-
 typedef struct { double lo; double hi; } Interval;
 typedef struct { Interval re; Interval im; } CInterval;
 
@@ -398,15 +390,14 @@ int certify_root_disks(const double *P, int deg, const double *z_re, const doubl
 }
 
 int main(void) {
-    /* 1. Test Stage 1: O(1) L1 Wheel + Proth Prime + Montgomery NTT */
     uint64_t q[2], omega[2];
     int n_found = isolate_ntt_moduli_c99(16, 2, q, omega);
+    uint64_t omega8 = powmod64(omega[0], 1ULL << (16 - 3), q[0]);
     uint64_t a[8] = { 1, 2, 3, 0, 0, 0, 0, 0 };
     uint64_t b[8] = { 4, 5, 6, 0, 0, 0, 0, 0 };
     uint64_t c[8] = { 0 };
-    ntt_cyclic_mul_c99(a, b, c, 8, q[0], omega[0]);
+    ntt_cyclic_mul_c99(a, b, c, 8, q[0], omega8);
 
-    /* 2. Test Stages 2 & 3: Parallel Aberth-Ehrlich + Certified IEEE-754 Disks */
     const int n = 16;
     double P[17] = { 1.0 };
     for (int k = 1; k <= n; ++k) {
