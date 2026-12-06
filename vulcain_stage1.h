@@ -135,5 +135,47 @@ void ntt_cyclic_mul_c99(const uint64_t *a, const uint64_t *b, uint64_t *out, uin
     for (uint32_t i = 0; i < n; ++i) out[i] = mulmod64(out[i], inv_n, q);
     free(fa); free(fb);
 }
+/* Garner 128-bit Chinese Remainder Theorem (CRT) for two Proth moduli q0, q1 */
+static inline __int128 garner_crt_128(uint64_t r0, uint64_t r1, uint64_t q0, uint64_t q1) {
+    uint64_t inv_q0_mod_q1 = powmod64(q0 % q1, q1 - 2ULL, q1);
+    uint64_t diff = (r1 >= (r0 % q1)) ? (r1 - (r0 % q1)) : (r1 + q1 - (r0 % q1));
+    uint64_t u = mulmod64(diff, inv_q0_mod_q1, q1);
+    __uint128_t M = (__uint128_t)q0 * (__uint128_t)q1;
+    __uint128_t x = (__uint128_t)r0 + (__uint128_t)u * (__uint128_t)q0;
+    return (x > M / 2) ? ((__int128)x - (__int128)M) : (__int128)x;
+}
+
+/* Exact Euclidean Polynomial GCD mod q (for square-free deflation) */
+int poly_gcd_mod_c99(const uint64_t *A, int degA, const uint64_t *B, int degB, uint64_t q, uint64_t *out_G) {
+    uint64_t *a = (uint64_t *)malloc((size_t)(degA + 1) * sizeof(uint64_t));
+    uint64_t *b = (uint64_t *)malloc((size_t)(degB + 1) * sizeof(uint64_t));
+    if (!a || !b) { free(a); free(b); return -1; }
+    for (int i = 0; i <= degA; ++i) a[i] = A[i] % q;
+    for (int i = 0; i <= degB; ++i) b[i] = B[i] % q;
+    int da = degA, db = degB;
+    while (da >= 0 && a[da] == 0) --da;
+    while (db >= 0 && b[db] == 0) --db;
+
+    while (db >= 0) {
+        uint64_t inv_lead = powmod64(b[db], q - 2ULL, q);
+        while (da >= db) {
+            uint64_t factor = mulmod64(a[da], inv_lead, q);
+            int shift = da - db;
+            for (int i = 0; i <= db; ++i) {
+                uint64_t sub = mulmod64(factor, b[i], q);
+                a[i + shift] = (a[i + shift] >= sub) ? (a[i + shift] - sub) : (a[i + shift] + q - sub);
+            }
+            while (da >= 0 && a[da] == 0) --da;
+        }
+        uint64_t *tmp = a; a = b; b = tmp;
+        int dt = da; da = db; db = dt;
+    }
+
+    if (da < 0) { free(a); free(b); return -1; }
+    uint64_t inv_monic = powmod64(a[da], q - 2ULL, q);
+    for (int i = 0; i <= da; ++i) out_G[i] = mulmod64(a[i], inv_monic, q);
+    free(a); free(b);
+    return da;
+}
 
 #endif
