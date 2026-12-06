@@ -97,8 +97,6 @@ def exact_square_free_part_c99(int_coeffs):
     g_desc = np.array(list(reversed(g_crt_asc)), dtype=np.float64)
     sf_desc, _ = np.polydiv(np.asarray(int_coeffs, dtype=np.float64), g_desc)
     return np.round(sf_desc / sf_desc[0])
-
-
 def solve_and_certify_v6(P_coeffs, max_iter=800, tol=1e-14):
     P_orig = np.asarray(P_coeffs, dtype=np.float64)
     P_norm = np.ascontiguousarray(P_orig / P_orig[0], dtype=np.float64)
@@ -129,7 +127,6 @@ def certify_cluster_rouche(P_coeffs, center, radius, num_arcs=128):
 
 
 def solve_2d_system_certified(P_xy, Q_xy):
-    # P_xy[i][j] = coeff de y^i * x^j (ordre croissant en y et x)
     P_arr = np.asarray(P_xy, dtype=np.int64)
     Q_arr = np.asarray(Q_xy, dtype=np.int64)
     dyP, dxP = P_arr.shape[0] - 1, P_arr.shape[1] - 1
@@ -168,11 +165,11 @@ def solve_2d_system_certified(P_xy, Q_xy):
     cert = solve_hybrid_certified(res_desc)
     cert["resultant_coeffs"] = res_desc
     return cert
-    def certify_unit_disk_stability(P_coeffs):
-    """Axe 3 : Certifie la stabilité asymptotique (toutes les racines dans |z| < 1) via disques DD106 + Rouché."""
+
+
+def certify_unit_disk_stability(P_coeffs):
     res = solve_and_certify_v6(P_coeffs)
     roots = res["roots"]
-    # Vérifie que la frontière |z| = 1 est libre de zéros par Rouché (M=256 arcs)
     boundary_margin = certify_cluster_rouche(P_coeffs, center=0.0, radius=1.0, num_arcs=256)["boundary_margin_lo"]
     max_modulus_upper = float(np.max(np.abs(roots)) + res["max_disk_radius"])
     is_schur_stable = bool(res["all_disks_disjoint"] and boundary_margin > 0.0 and max_modulus_upper < 1.0)
@@ -182,4 +179,3 @@ def solve_2d_system_certified(P_xy, Q_xy):
         "unit_circle_margin_lo": boundary_margin,
         "max_disk_radius": res["max_disk_radius"],
     }
-
