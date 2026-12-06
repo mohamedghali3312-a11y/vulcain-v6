@@ -1,0 +1,95 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage[margin=2.2cm]{geometry}
+
+\title{\textbf{VULCAIN v6.4: A Dependency-Free C99 + OpenMP Closed Symbolic-Numeric Engine for $O(1)$-Memory Exact Algebra and 106-Bit Certified Polynomial Factorization}}
+
+\author{Mohamed Ghali\\
+\small Independent Researcher, Lormont, France\\
+\small ORCID: \href{https://orcid.org}{0009-0006-3364-5341} \quad|\quad HAL: \href{https://hal.science}{hal-05860758}}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present \texttt{VULCAIN v6.4}, a self-contained, LAPACK- and GMP-free hybrid computational engine written in standard C99 with OpenMP parallelization and hardware-directed IEEE-754 interval arithmetic (\texttt{<fenv.h>}). Building upon \texttt{VULCAIN v5.1} (\texttt{hal-05860758}), the engine closes the loop between exact discrete modular algebra and certified numerical root isolation. In Stage~1, an L1-cache-resident primorial wheel $V_4 = 2310$ ($960\text{ bytes}$) isolates deterministic Proth primes $q = 2^n K + 1$ in $0.068\text{ ms}$, accelerating division-free 64-bit Montgomery Number Theoretic Transforms (NTT) by up to $44.8\times$ over Python, while exact modular GCD and 128-bit Garner Chinese Remainder Theorem (CRT) reconstruction deflate high-multiplicity integer polynomials to their exact square-free factors. In Stages~2 and~3, a parallel OpenMP Aberth--Ehrlich solver coupled with a 4-pass 106-bit Double-Double Error-Free Transformation (EFT) polish and Double-Double interval evaluation certifies pairwise-disjoint Smith--Aberth inclusion disks up to degree $n = 256$ in $12.14\text{ ms}$ ($r_{\max} = 1.895 \times 10^{-14}$), alongside Rouch\'e boundary cluster certificates, 2D resultant solving, Schur stability checks, and experimental hyperbolicity certification of Jensen polynomials for the Riemann $\xi$-function.
+\end{abstract}
+
+\section{Introduction and Closed Architecture}
+Purely floating-point polynomial solvers lose accuracy near multiple or clustered roots ($O(\varepsilon^{1/m})$ sensitivity for multiplicity $m$), whereas purely symbolic computer algebra systems require heavy external libraries (GMP, MPFR, FLINT, LAPACK). \texttt{VULCAIN v6.4} unifies both paradigms in under 400 lines of portable C99 + OpenMP (\texttt{vulcain\_stage1.h} and \texttt{vulcain\_v6.c}): exact modular deflation removes algebraic multiplicities prior to 106-bit Double-Double numerical solving, while IEEE-754 directed-rounding intervals certify roots, clusters, 2D resultants, and Schur stability margins.
+
+\section{Stage 1: $O(1)$-Memory Primorial Anvil, Montgomery NTT, and CRT}
+\subsection{L1-Cache Wheel $V_4 = 2310$ and Proth Prime Isolation}
+For radix-2 NTTs of length $N = 2^k$, Stage~1 searches for Proth primes $q = 2^n K + 1$ ($2^n > K$) using the primorial wheel $V_4 = 2310$ ($\varphi(V_4) = 480$ coprime residues in $960\text{ bytes}$ via mirror symmetry $r \leftrightarrow V_4 - r$) and secondary coprimality guard $\gcd(q, W_{5..12}) = 1$ ($W_{5..12} = 131\,710\,070\,791$). Primality and primitive $2^n$-th roots $\omega \equiv a^{(q-1)/2^n} \pmod q$ are certified via Proth's test ($a^{(q-1)/2} \equiv -1 \pmod q$).
+
+\subsection{Division-Free Montgomery NTT and Exact Square-Free Deflation}
+Butterflies run without integer division in Montgomery form $\tilde{x} = x R \bmod q$ ($R = 2^{64}$). For integer polynomials $P(x) \in \mathbb{Z}[x]$ with multiple roots, Stage~1 computes $G_i(x) = \gcd(P, P') \bmod q_i$ across two Proth primes $q_0, q_1$, reconstructs $G(x) \in \mathbb{Z}[x]$ via 128-bit Garner CRT, and extracts the exact square-free factor $P_{\mathrm{sf}}(x) = P(x)/G(x)$.
+
+\section{Stages 2 \& 3: 106-Bit Double-Double and Three-Regime Certification}
+Using Knuth--Dekker \texttt{TwoSum} and \texttt{TwoProd}, Stage~2 implements 106-bit Double-Double complex arithmetic. After Bini scaling and OpenMP Aberth--Ehrlich iterations, a 4-pass Double-Double polish (\texttt{polish\_aberth\_dd106}) refines all roots to $\approx 31$ digits. Stage~3 toggles \texttt{FE\_DOWNWARD} and \texttt{FE\_UPWARD} with \texttt{nextafter} ulp guards across three regimes:
+\begin{enumerate}
+    \item \textbf{Simple / Deflated Roots:} Disjoint Smith--Aberth disks $D(z_j, r_j)$ with $r_j = \lceil n |P(z_j)|_{\mathrm{hi}} / |P'(z_j)|_{\mathrm{lo}} \rceil_{\uparrow}$ evaluated in Double-Double intervals.
+    \item \textbf{Perturbed Clusters via Rouch\'e's Theorem:} Evaluates $M$ boundary points $z_m = c + R e^{2\pi i m / M}$ and verifies $\min_m (|P(z_m)|_{\mathrm{lo}} - \frac{\pi R}{M} |P'(z_m)|_{\mathrm{hi}}) > 0$, proving $D(c, R)$ contains $k$ roots.
+    \item \textbf{2D Systems and Schur Stability:} Projects bivariate systems $\{F(x,y)=0, G(x,y)=0\}$ via Sylvester resultants and certifies discrete stability via $\max_j(|z_j|_{\mathrm{hi}} + r_j) < 1$.
+\end{enumerate}
+\section{Experimental Benchmarks and Applications}
+Compiled on Ubuntu Linux (\texttt{gcc -O3 -std=c99 -fopenmp -frounding-math}), Stage~1 isolates the Proth primes $q_0 = 1\,073\,872\,897$ and $q_1 = 1\,074\,266\,113$ ($2^{16}K + 1$) in $\mathbf{0.068\text{ ms}}$.
+
+\begin{table}[ht]
+\centering
+\caption{Cyclic NTT-Montgomery execution time: \texttt{VULCAIN v5.1} (Python) vs. \texttt{VULCAIN v6.4} (C99).}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+NTT Size $N$ & \texttt{VULCAIN v5.1} Python (ms) & \texttt{VULCAIN v6.4} C99 (ms) & Speedup \\ \midrule
+64   & 0.2949 & 0.0214 & \textbf{13.8$\times$} \\
+256  & 1.2572 & 0.0389 & \textbf{32.4$\times$} \\
+512  & 2.4855 & 0.0665 & \textbf{37.4$\times$} \\
+1024 & 5.7552 & 0.1284 & \textbf{44.8$\times$} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{OpenMP + 106-bit Double-Double root-finding and certified inclusion disk bounds.}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+Degree $n$ & Execution Time (ms) & All Disks Disjoint & Max Certified Radius $r_j$ \\ \midrule
+32  & 0.56  & \texttt{True} & $2.033 \times 10^{-15}$ \\
+64  & 0.79  & \texttt{True} & $3.645 \times 10^{-15}$ \\
+128 & 2.99  & \texttt{True} & $6.438 \times 10^{-15}$ \\
+256 & 12.14 & \texttt{True} & $1.895 \times 10^{-14}$ \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\textwidth]{vulcain_v6_benchmarks.png}
+\caption{Performance scaling of \texttt{VULCAIN v6.4} C99 Montgomery NTT versus \texttt{VULCAIN v5.1} Python and certified complex inclusion disks $D(z_j, r_j)$.}
+\end{figure}
+
+\subsection{Deflation, Rouch\'e Clusters, and Analytic Number Theory Benchmarks}
+\begin{itemize}
+    \item \textbf{Multiplicity-6 Deflation:} On $(x-1)^6(x^2+1)^2$ ($\deg = 10$), Stage~1 modular GCD + CRT recovers the exact degree-3 square-free factor, certified disjoint by Stage~3 with $r_{\max} = 1.183 \times 10^{-30}$.
+    \item \textbf{Rouch\'e, 2D Systems & Schur Stability:} For $(x-1)^4 + 10^{-10}$, Rouch\'e integration ($M=128$) certifies multiplicity $4$ in $D(1, 0.05)$ with boundary margin $5.636 \times 10^{-6}$. For $\{x^2+y^2-1=0, y-x^2=0\}$, the resultant $x^4+x^2-1$ is certified disjoint ($r_{\max} = 7.929 \times 10^{-17}$). For a degree-16 Schur polynomial, stability is certified with $\max_j(|z_j|+r_j) = 0.840896 < 1$.
+    \item \textbf{Jensen Polynomials of $\xi(s)$ & Robin's Inequality:} \texttt{VULCAIN v6.4} certifies all roots of the Jensen polynomials $J_{d,0}(x)$ of the Riemann $\xi$-function to be simple and purely real for $d \in \{4, 8, 12, 14\}$ in $1.25\text{--}1.61\text{ ms}$ ($r_{\max} \le 7.08 \times 10^{-6}$), and verifies positive Robin margins $\sigma(n)/(n\ln\ln n) < e^\gamma$ up to $6\,983\,776\,800$ ($+0.04689600$).
+\end{itemize}
+
+\section{Conclusion and AI Transparency}
+\texttt{VULCAIN v6.4} demonstrates that combining $O(1)$-memory primorial algebra with OpenMP-parallel 106-bit Double-Double interval arithmetic yields a fast, portable, and mathematically certified solver (\url{https://github.com}). The author discloses the use of a generative AI assistant (Google Gemini) for C99 code structuring, OpenMP pragmas, CI/CD configuration, and LaTeX formatting; all mathematical formulations and validations were conceived and verified by the author.
+
+\begin{thebibliography}{9}
+\bibitem{ghali2026} M.~Ghali, \emph{VULCAIN v5.1: A Hybrid $O(1)$-Memory Primorial-NTT and Certified Complex Interval Root-Finding Architecture}, HAL Preprint \texttt{hal-05860758} (2026).
+\bibitem{aberth1973} O.~Aberth, \emph{Iteration methods for finding all zeros of a polynomial simultaneously}, Math. Comp. \textbf{27} (1973), 339--344.
+\bibitem{bini1996} D.~A.~Bini, \emph{Numerical computation of polynomial zeros by means of Aberth's method}, Numer. Algorithms \textbf{13} (1996), 179--200.
+\bibitem{dekker1971} T.~J.~Dekker, \emph{A floating-point technique for extending the available precision}, Numer. Math. \textbf{18} (1971), 224--242.
+\bibitem{griffin2019} M.~Griffin, K.~Ono, L.~Rolen, and D.~Zagier, \emph{Jensen polynomials for the Riemann zeta function and other sequences}, Proc. Natl. Acad. Sci. USA \textbf{116} (2019), 11103--11110.
+\end{thebibliography}
+
+\end{document}
