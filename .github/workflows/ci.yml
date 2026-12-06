@@ -1,0 +1,27 @@
+name: VULCAIN v6.0 C99+OpenMP CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile VULCAIN v6.0 C99 + OpenMP engine & shared library
+        run: |
+          gcc -O3 -std=c99 -Wall -Wextra -fopenmp -frounding-math -fPIC vulcain_v6.c -o vulcain_v6 -lm
+          gcc -O3 -std=c99 -Wall -Wextra -fopenmp -frounding-math -fPIC -shared vulcain_v6.c -o libvulcainv6.so -lm
+      - name: Run native C99 self-test (Stages 1, 2 & 3)
+        run: ./vulcain_v6
+      - name: Set up Python & run comparative benchmarks (v5.1 Python vs v6.0 C99)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Execute Python bridge & benchmark
+        run: |
+          pip install numpy
+          python benchmark_v6.py
