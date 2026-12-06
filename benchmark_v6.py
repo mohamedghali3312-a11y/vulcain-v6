@@ -105,3 +105,9 @@ def run_vulcain_benchmarks():
 
 if __name__ == "__main__":
     run_vulcain_benchmarks()
+    from vulcain_v6 import certify_unit_disk_stability
+    p_stable = np.zeros(17, dtype=np.float64)
+    p_stable[0] = 1.0; p_stable[8] = -0.25; p_stable[16] = 0.0625
+    res_stab = certify_unit_disk_stability(p_stable)
+    assert res_stab["schur_stable"]
+    print(f"Unit-Disk Schur Stability (deg 16) -> Stable: {res_stab['schur_stable']} | Max |z|+r: {res_stab['max_modulus_upper']:.6f} | Circle Margin: {res_stab['unit_circle_margin_lo']:.3e}")
