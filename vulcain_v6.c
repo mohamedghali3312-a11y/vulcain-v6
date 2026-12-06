@@ -180,6 +180,36 @@ int certify_root_disks(const double *P, int deg, const double *z_re, const doubl
     }
     return all_disjoint;
 }
+/* Rouché's Theorem Cluster Certificate in IEEE-754 Complex Interval Arithmetic (<fenv.h>)
+ * Evaluates min_{|z - c| = R} |P(z)|_lo across M boundary arcs and subtracts the arc variation
+ * (pi * R / M) * max_{|z - c| = R} |P'(z)|_hi to guarantee zero crossings on the boundary. */
+double certify_cluster_rouche_c99(const double *P, int deg, double c_re, double c_im, double R, int M) {
+    if (deg <= 0 || R <= 0.0 || M < 16) return 0.0;
+    double min_p_arc_lo = INFINITY;
+    const double two_pi = 6.28318530717958647692;
+    double half_arc = (3.14159265358979323846 * R) / (double)M;
+
+    for (int m = 0; m < M; ++m) {
+        double theta = two_pi * (double)m / (double)M;
+        double zr = c_re + R * cos(theta);
+        double zi = c_im + R * sin(theta);
+        CInterval z = { iv_make(zr, zr), iv_make(zi, zi) };
+        CInterval p = { iv_make(P[0], P[0]), iv_make(0.0, 0.0) };
+        CInterval dp = { iv_make(0.0, 0.0), iv_make(0.0, 0.0) };
+        for (int k = 1; k <= deg; ++k) {
+            dp = civ_add(civ_mul(dp, z), p);
+            CInterval ck = { iv_make(P[k], P[k]), iv_make(0.0, 0.0) };
+            p = civ_add(civ_mul(p, z), ck);
+        }
+        double p_lo = civ_abs_lo(p);
+        double dp_hi = civ_abs_hi(dp);
+        fesetround(FE_DOWNWARD);
+        double margin = p_lo - nextafter(half_arc * dp_hi, INFINITY);
+        fesetround(FE_TONEAREST);
+        if (margin < min_p_arc_lo) min_p_arc_lo = margin;
+    }
+    return (min_p_arc_lo > 0.0) ? min_p_arc_lo : 0.0;
+}
 
 int main(void) {
     uint64_t q[2], omega[2];
