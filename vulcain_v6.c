@@ -156,14 +156,31 @@ int certify_root_disks(const double *P, int deg, const double *z_re, const doubl
     int all_disjoint = 1;
     #pragma omp parallel for schedule(static)
     for (int j = 0; j < deg; ++j) {
-        CInterval z = { iv_make(z_re[j], z_re[j]), iv_make(z_im[j], z_im[j]) };
-        CInterval p = { iv_make(P[0], P[0]), iv_make(0.0, 0.0) }, dp = { iv_make(0.0, 0.0), iv_make(0.0, 0.0) };
+        double zrh = z_re[j], zrl = 0.0, zih = z_im[j], zil = 0.0;
+        double prh = P[0], prl = 0.0, pih = 0.0, pil = 0.0, dprh = 0.0, dprl = 0.0, dpih = 0.0, dpil = 0.0;
+        double z_abs = hypot(zrh, zih), cond_p = fabs(P[0]), cond_dp = 0.0;
         for (int k = 1; k <= deg; ++k) {
-            dp = civ_add(civ_mul(dp, z), p);
-            CInterval ck = { iv_make(P[k], P[k]), iv_make(0.0, 0.0) };
-            p = civ_add(civ_mul(p, z), ck);
+            double a_h, a_l, b_h, b_l, c_h, c_l, d_h, d_l;
+            dd_mul(dprh, dprl, zrh, zrl, &a_h, &a_l); dd_mul(dpih, dpil, zih, zil, &b_h, &b_l);
+            dd_add(a_h, a_l, -b_h, -b_l, &c_h, &c_l); dd_add(c_h, c_l, prh, prl, &c_h, &c_l);
+            dd_mul(dprh, dprl, zih, zil, &a_h, &a_l); dd_mul(dpih, dpil, zrh, zrl, &b_h, &b_l);
+            dd_add(a_h, a_l, b_h, b_l, &d_h, &d_l); dd_add(d_h, d_l, pih, pil, &d_h, &d_l);
+            dprh = c_h; dprl = c_l; dpih = d_h; dpil = d_l;
+            dd_mul(prh, prl, zrh, zrl, &a_h, &a_l); dd_mul(pih, pil, zih, zil, &b_h, &b_l);
+            dd_add(a_h, a_l, -b_h, -b_l, &c_h, &c_l); dd_add(c_h, c_l, P[k], 0.0, &c_h, &c_l);
+            dd_mul(prh, prl, zih, zil, &a_h, &a_l); dd_mul(pih, pil, zrh, zrl, &b_h, &b_l);
+            dd_add(a_h, a_l, b_h, b_l, &d_h, &d_l);
+            prh = c_h; prl = c_l; pih = d_h; pil = d_l;
+            fesetround(FE_UPWARD);
+            cond_dp = nextafter(cond_dp * z_abs + cond_p, INFINITY);
+            cond_p = nextafter(cond_p * z_abs + fabs(P[k]), INFINITY);
+            fesetround(FE_TONEAREST);
         }
-        double p_hi = civ_abs_hi(p), dp_lo = civ_abs_lo(dp);
+        double dd_eps = 4.0 * (double)(deg + 1) * 1.232595164407831e-32 + 2.0 * 1.1102230246251565e-16 * hypot(prh + prl, pih + pil);
+        fesetround(FE_UPWARD);
+        double p_hi = nextafter(hypot(prh + prl, pih + pil) + dd_eps * cond_p, INFINITY);
+        fesetround(FE_DOWNWARD);
+        double dp_lo = nextafter(hypot(dprh + dprl, dpih + dpil) - dd_eps * cond_dp, -INFINITY);
         fesetround(FE_UPWARD);
         out_radii[j] = (dp_lo <= 0.0) ? INFINITY : nextafter(((double)deg * p_hi) / dp_lo, INFINITY);
         fesetround(FE_TONEAREST);
@@ -214,7 +231,7 @@ int main(void) {
     double z_re[16], z_im[16], radii[16];
     int iters = solve_aberth_c99(P, n, z_re, z_im, 500, 1e-14);
     int certified = certify_root_disks(P, n, z_re, z_im, radii);
-    printf("VULCAIN v6.2 | Proth q0=%llu NTT=[%llu,%llu,%llu] | Iters=%d Certified=%d\n",
+    printf("VULCAIN v6.3 | Proth q0=%llu NTT=[%llu,%llu,%llu] | Iters=%d Certified=%d\n",
            (unsigned long long)q[0], (unsigned long long)c[0], (unsigned long long)c[1], (unsigned long long)c[2], iters, certified);
     return (n_found == 2 && c[0] == 4 && c[1] == 13 && c[2] == 28 && certified == 1) ? 0 : 1;
 }
