@@ -81,3 +81,10 @@ def run_vulcain_benchmarks():
 
 if __name__ == "__main__":
     run_vulcain_benchmarks()
+    from vulcain_v6 import solve_hybrid_certified
+    # Polynôme entier de degré 10 avec multiplicité 6 : (x - 1)^6 * (x^2 + 1)^2
+    p_mult = np.polymul(np.poly([1.0] * 6), np.poly([1j, -1j, 1j, -1j])).real.round().astype(int)
+    res_hyb = solve_hybrid_certified(p_mult)
+    assert res_hyb["all_disks_disjoint"] and res_hyb["square_free_degree"] == 3
+    print(f"\n=== 3. CLOSED SYMBOLIC-NUMERIC BRIDGE (STAGE 1 C99 GCD+CRT -> STAGE 3) ===")
+    print(f"Input Degree: 10 (Mult. 6) -> Square-Free Deg: {res_hyb['square_free_degree']} | Disjoint: {res_hyb['all_disks_disjoint']} | Max Radius: {res_hyb['max_disk_radius']:.3e}")
