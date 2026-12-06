@@ -98,3 +98,11 @@ def run_vulcain_benchmarks():
 
 if __name__ == "__main__":
     run_vulcain_benchmarks()
+        from vulcain_v6 import solve_2d_system_certified
+    # Système 2D : P(x,y) = x^2 + y^2 - 1 = 0, Q(x,y) = y - x^2 = 0 -> Résultant : x^4 + x^2 - 1 = 0
+    P_xy = [[-1, 0, 1], [0, 0, 0], [1, 0, 0]]
+    Q_xy = [[0, 0, -1], [1, 0, 0]]
+    res_2d = solve_2d_system_certified(P_xy, Q_xy)
+    assert res_2d["all_disks_disjoint"] and res_2d["resultant_coeffs"] == [1, 0, 1, 0, -1]
+    print(f"2D System Resultant (Circle/Parabola) -> Res(x): {res_2d['resultant_coeffs']} | Disjoint: {res_2d['all_disks_disjoint']} | Max Radius: {res_2d['max_disk_radius']:.3e}")
+
