@@ -17,15 +17,11 @@ jobs:
           gcc -O3 -std=c99 -Wall -Wextra -fopenmp -frounding-math -fPIC -shared vulcain_v6.c -o libvulcainv6.so -lm
       - name: Run native C99 self-test (Stages 1, 2 & 3)
         run: ./vulcain_v6
-      - name: Set up Python & run comparative benchmarks (v5.1 Python vs v6.0 C99)
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Execute Python bridge & benchmark
-        run: |
-          pip install numpy
-          python benchmark_v6.py
-                - name: Execute Python bridge, benchmarks & generate plots
+      - name: Execute Python bridge, benchmarks & generate plots
         run: |
           pip install numpy matplotlib
           python benchmark_v6.py
@@ -35,4 +31,3 @@ jobs:
         with:
           name: vulcain-v6-benchmark-plots
           path: vulcain_v6_benchmarks.png
-
