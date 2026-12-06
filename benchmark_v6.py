@@ -6,6 +6,7 @@ from vulcain_v6 import (
     solve_and_certify_v6,
     solve_hybrid_certified,
     certify_cluster_rouche,
+    solve_2d_system_certified,
 )
 
 
@@ -44,14 +45,14 @@ def _py_ntt_cyclic_mul(a, b, q, omega):
 
 
 def run_vulcain_benchmarks():
-    print("=== 1. STAGE 1 (O(1) L1 WHEEL + MONTGOMERY NTT) : v5.1 Python vs v6.3 C99 ===")
+    print("=== 1. STAGE 1 (O(1) L1 WHEEL + MONTGOMERY NTT) : v5.1 Python vs v6.4 C99 ===")
     t0 = time.perf_counter()
     moduli = isolate_proth_moduli_c99(two_adicity=16, num_moduli=2)
     t_iso = (time.perf_counter() - t0) * 1000.0
     q0, w0 = moduli[0]
     print(f"Certified Proth Primes (2^16*K+1): {[m[0] for m in moduli]} isolated in {t_iso:.3f} ms\n")
 
-    print(f"{'NTT Size N':<12} | {'v5.1 Python (ms)':<18} | {'v6.3 C99 Mont (ms)':<20} | {'Speedup':<10}")
+    print(f"{'NTT Size N':<12} | {'v5.1 Python (ms)':<18} | {'v6.4 C99 Mont (ms)':<20} | {'Speedup':<10}")
     print("-" * 68)
     for size in (64, 256, 512, 1024):
         omega_n = pow(w0, (1 << 16) // size, q0)
@@ -84,7 +85,7 @@ def run_vulcain_benchmarks():
         assert res["all_disks_disjoint"], f"Certification failed for degree {deg}"
         print(f"Degree n={deg:<4} | Time: {dt:>6.2f} ms | Disjoint Disks: {res['all_disks_disjoint']} | Max Radius: {res['max_disk_radius']:.3e}")
 
-    print("\n=== 3. CLOSED SYMBOLIC-NUMERIC BRIDGE & ROUCHE CLUSTER CERTIFICATE ===")
+    print("\n=== 3. CLOSED SYMBOLIC-NUMERIC BRIDGE, ROUCHE & 2D SYSTEM RESULTANT ===")
     p_mult = np.polymul(np.poly([1.0] * 6), np.poly([1j, -1j, 1j, -1j])).real.round().astype(int)
     res_hyb = solve_hybrid_certified(p_mult)
     assert res_hyb["all_disks_disjoint"] and res_hyb["square_free_degree"] == 3
@@ -95,14 +96,12 @@ def run_vulcain_benchmarks():
     assert res_cl["certified_cluster"] and res_cl["multiplicity"] == 4
     print(f"Rouche Cluster (x-1)^4+1e-10 -> Multiplicity: {res_cl['multiplicity']} | Boundary Margin Lo: {res_cl['boundary_margin_lo']:.3e}")
 
-
-if __name__ == "__main__":
-    run_vulcain_benchmarks()
-        from vulcain_v6 import solve_2d_system_certified
-    # Système 2D : P(x,y) = x^2 + y^2 - 1 = 0, Q(x,y) = y - x^2 = 0 -> Résultant : x^4 + x^2 - 1 = 0
     P_xy = [[-1, 0, 1], [0, 0, 0], [1, 0, 0]]
     Q_xy = [[0, 0, -1], [1, 0, 0]]
     res_2d = solve_2d_system_certified(P_xy, Q_xy)
     assert res_2d["all_disks_disjoint"] and res_2d["resultant_coeffs"] == [1, 0, 1, 0, -1]
     print(f"2D System Resultant (Circle/Parabola) -> Res(x): {res_2d['resultant_coeffs']} | Disjoint: {res_2d['all_disks_disjoint']} | Max Radius: {res_2d['max_disk_radius']:.3e}")
 
+
+if __name__ == "__main__":
+    run_vulcain_benchmarks()
