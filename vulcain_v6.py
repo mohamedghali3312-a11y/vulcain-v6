@@ -168,3 +168,18 @@ def solve_2d_system_certified(P_xy, Q_xy):
     cert = solve_hybrid_certified(res_desc)
     cert["resultant_coeffs"] = res_desc
     return cert
+    def certify_unit_disk_stability(P_coeffs):
+    """Axe 3 : Certifie la stabilité asymptotique (toutes les racines dans |z| < 1) via disques DD106 + Rouché."""
+    res = solve_and_certify_v6(P_coeffs)
+    roots = res["roots"]
+    # Vérifie que la frontière |z| = 1 est libre de zéros par Rouché (M=256 arcs)
+    boundary_margin = certify_cluster_rouche(P_coeffs, center=0.0, radius=1.0, num_arcs=256)["boundary_margin_lo"]
+    max_modulus_upper = float(np.max(np.abs(roots)) + res["max_disk_radius"])
+    is_schur_stable = bool(res["all_disks_disjoint"] and boundary_margin > 0.0 and max_modulus_upper < 1.0)
+    return {
+        "schur_stable": is_schur_stable,
+        "max_modulus_upper": max_modulus_upper,
+        "unit_circle_margin_lo": boundary_margin,
+        "max_disk_radius": res["max_disk_radius"],
+    }
+
