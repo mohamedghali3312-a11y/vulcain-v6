@@ -137,9 +137,9 @@ void ntt_montgomery_c99(uint64_t *vec, uint32_t n, uint64_t q, uint64_t root) {
         if (i < j) { uint64_t tmp = vec[i]; vec[i] = vec[j]; vec[j] = tmp; }
     }
 
+    uint64_t one_m = mont_mul(&ctx, 1ULL, ctx.r2);
     for (uint32_t len = 2; len <= n; len <<= 1) {
         uint64_t w_len = mont_mul(&ctx, powmod64(root, n / len, q), ctx.r2);
-        uint64_t one_m = mont_reduce(&ctx, 1);
         for (uint32_t i = 0; i < n; i += len) {
             uint64_t w = one_m;
             for (uint32_t k = 0; k < len / 2; ++k) {
