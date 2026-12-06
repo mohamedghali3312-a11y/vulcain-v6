@@ -26,13 +26,7 @@ jobs:
           pip install numpy matplotlib
           python benchmark_v6.py
           python plot_benchmarks.py
-                - name: Execute Python bridge, benchmarks & generate plots
-        run: |
-          pip install numpy matplotlib
-          python benchmark_v6.py
-          python plot_benchmarks.py
           python riemann_lab.py
-
       - name: Upload benchmark figure artifact
         uses: actions/upload-artifact@v4
         with:
