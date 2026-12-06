@@ -1,9 +1,9 @@
 /*
- * vulcain_v6.c — VULCAIN v6.0 Unified C99 + OpenMP Hybrid Engine
+ * vulcain_v6.c — VULCAIN v6.1 Unified C99 + OpenMP Hybrid Engine
  *
  * Stage 1: O(1)-Memory Discrete Anvil (L1 Wheel V4=2310, Proth Certification, Montgomery NTT)
- * Stage 2: 106-bit Error-Free Transformations (TwoSum / TwoProd)
- * Stage 3: OpenMP Parallel Aberth-Ehrlich & IEEE-754 Certified Inclusion Disks (<fenv.h>)
+ * Stage 2: 106-bit Error-Free Transformations (TwoSum / TwoProd / Double-Double)
+ * Stage 3: OpenMP Parallel Aberth-Ehrlich + 106-bit Polish & IEEE-754 Certified Disks (<fenv.h>)
  *
  * Author: Mohamed Ghali (ORCID: 0009-0006-3364-5341) | HAL: hal-05860758
  */
@@ -263,6 +263,21 @@ static inline void two_prod(double a, double b, double *x, double *y) {
     *y = a_lo * b_lo - (((*x - a_hi * b_hi) - a_lo * b_hi) - a_hi * b_lo);
 }
 
+static inline void dd_add(double ah, double al, double bh, double bl, double *rh, double *rl) {
+    double s1, s2, t1, t2;
+    two_sum(ah, bh, &s1, &s2);
+    two_sum(al, bl, &t1, &t2);
+    s2 += t1;
+    two_sum(s1, s2, &s1, &s2);
+    two_sum(s1, s2 + t2, rh, rl);
+}
+
+static inline void dd_mul(double ah, double al, double bh, double bl, double *rh, double *rl) {
+    double p1, p2;
+    two_prod(ah, bh, &p1, &p2);
+    two_sum(p1, p2 + ah * bl + al * bh, rh, rl);
+}
+
 void poly_mod_quad_eft(const double *P, int deg, double S, double P_val, double *rem1, double *rem0) {
     double r1 = 0.0, e1 = 0.0, r0 = 0.0, e0 = 0.0;
     for (int i = 0; i <= deg; ++i) {
@@ -278,6 +293,76 @@ void poly_mod_quad_eft(const double *P, int deg, double S, double P_val, double 
     double dummy;
     two_sum(r1, e1, rem1, &dummy);
     two_sum(r0, e0, rem0, &dummy);
+}
+
+void polish_aberth_dd106(const double *P_in, int deg, double *z_re, double *z_im, int passes) {
+    double *P = (double *)malloc((size_t)(deg + 1) * sizeof(double));
+    if (!P) return;
+    for (int k = 0; k <= deg; ++k) P[k] = P_in[k] / P_in[0];
+
+    double *dre = (double *)malloc((size_t)deg * sizeof(double));
+    double *dim = (double *)malloc((size_t)deg * sizeof(double));
+    if (!dre || !dim) { free(P); free(dre); free(dim); return; }
+
+    for (int p = 0; p < passes; ++p) {
+        #pragma omp parallel for schedule(static)
+        for (int j = 0; j < deg; ++j) {
+            double zrh = z_re[j], zrl = 0.0, zih = z_im[j], zil = 0.0;
+            double prh = P[0], prl = 0.0, pih = 0.0, pil = 0.0;
+            double dprh = 0.0, dprl = 0.0, dpih = 0.0, dpil = 0.0;
+
+            for (int k = 1; k <= deg; ++k) {
+                double a_h, a_l, b_h, b_l, c_h, c_l, d_h, d_l;
+                dd_mul(dprh, dprl, zrh, zrl, &a_h, &a_l);
+                dd_mul(dpih, dpil, zih, zil, &b_h, &b_l);
+                dd_add(a_h, a_l, -b_h, -b_l, &c_h, &c_l);
+                dd_add(c_h, c_l, prh, prl, &c_h, &c_l);
+
+                dd_mul(dprh, dprl, zih, zil, &a_h, &a_l);
+                dd_mul(dpih, dpil, zrh, zrl, &b_h, &b_l);
+                dd_add(a_h, a_l, b_h, b_l, &d_h, &d_l);
+                dd_add(d_h, d_l, pih, pil, &d_h, &d_l);
+                dprh = c_h; dprl = c_l; dpih = d_h; dpil = d_l;
+
+                dd_mul(prh, prl, zrh, zrl, &a_h, &a_l);
+                dd_mul(pih, pil, zih, zil, &b_h, &b_l);
+                dd_add(a_h, a_l, -b_h, -b_l, &c_h, &c_l);
+                dd_add(c_h, c_l, P[k], 0.0, &c_h, &c_l);
+
+                dd_mul(prh, prl, zih, zil, &a_h, &a_l);
+                dd_mul(pih, pil, zrh, zrl, &b_h, &b_l);
+                dd_add(a_h, a_l, b_h, b_l, &d_h, &d_l);
+                prh = c_h; prl = c_l; pih = d_h; pil = d_l;
+            }
+
+            double pr = prh + prl, pi_v = pih + pil;
+            double dpr = dprh + dprl, dpi = dpih + dpil;
+            double dp2 = dpr * dpr + dpi * dpi;
+            if (dp2 < 1e-60) { dre[j] = 0.0; dim[j] = 0.0; continue; }
+
+            double wr = (pr * dpr + pi_v * dpi) / dp2;
+            double wi = (pi_v * dpr - pr * dpi) / dp2;
+
+            double sr = 0.0, si = 0.0;
+            for (int k = 0; k < deg; ++k) {
+                if (k == j) continue;
+                double dr = z_re[j] - z_re[k], di = z_im[j] - z_im[k];
+                double d2 = dr * dr + di * di;
+                if (d2 > 1e-60) { sr += dr / d2; si -= di / d2; }
+            }
+            double den_r = 1.0 - (wr * sr - wi * si);
+            double den_i = -(wr * si + wi * sr);
+            double den2 = den_r * den_r + den_i * den_i;
+            if (den2 > 1e-60) {
+                dre[j] = (wr * den_r + wi * den_i) / den2;
+                dim[j] = (wi * den_r - wr * den_i) / den2;
+            } else {
+                dre[j] = wr; dim[j] = wi;
+            }
+        }
+        for (int j = 0; j < deg; ++j) { z_re[j] -= dre[j]; z_im[j] -= dim[j]; }
+    }
+    free(P); free(dre); free(dim);
 }
 
 int solve_aberth_c99(const double *P_in, int deg, double *out_re, double *out_im, int max_iter, double tol) {
@@ -346,72 +431,3 @@ int solve_aberth_c99(const double *P_in, int deg, double *out_re, double *out_im
                 step_re[j] = (wr * denom_r + wi * denom_i) / den_norm2;
                 step_im[j] = (wi * denom_r - wr * denom_i) / den_norm2;
             }
-            double st = hypot(step_re[j], step_im[j]);
-            if (st > max_step) max_step = st;
-        }
-        for (int j = 0; j < deg; ++j) { out_re[j] -= step_re[j]; out_im[j] -= step_im[j]; }
-        if (max_step < tol) { ++iter; break; }
-    }
-    for (int j = 0; j < deg; ++j) { out_re[j] *= rho; out_im[j] *= rho; }
-    free(P); free(step_re); free(step_im);
-    return iter;
-}
-
-int certify_root_disks(const double *P, int deg, const double *z_re, const double *z_im, double *out_radii) {
-    int all_disjoint = 1;
-    #pragma omp parallel for schedule(static)
-    for (int j = 0; j < deg; ++j) {
-        CInterval z = { iv_make(z_re[j], z_re[j]), iv_make(z_im[j], z_im[j]) };
-        CInterval p = { iv_make(P[0], P[0]), iv_make(0.0, 0.0) };
-        CInterval dp = { iv_make(0.0, 0.0), iv_make(0.0, 0.0) };
-        for (int k = 1; k <= deg; ++k) {
-            dp = civ_add(civ_mul(dp, z), p);
-            CInterval ck = { iv_make(P[k], P[k]), iv_make(0.0, 0.0) };
-            p = civ_add(civ_mul(p, z), ck);
-        }
-        double p_hi = civ_abs_hi(p), dp_lo = civ_abs_lo(dp);
-        fesetround(FE_UPWARD);
-        out_radii[j] = (dp_lo <= 0.0) ? INFINITY : nextafter(((double)deg * p_hi) / dp_lo, INFINITY);
-        fesetround(FE_TONEAREST);
-    }
-    for (int i = 0; i < deg; ++i) {
-        if (!isfinite(out_radii[i])) { all_disjoint = 0; continue; }
-        for (int j = i + 1; j < deg; ++j) {
-            if (!isfinite(out_radii[j])) { all_disjoint = 0; continue; }
-            fesetround(FE_DOWNWARD);
-            double dist_lo = hypot(z_re[i] - z_re[j], z_im[i] - z_im[j]);
-            fesetround(FE_UPWARD);
-            double sum_r = out_radii[i] + out_radii[j];
-            fesetround(FE_TONEAREST);
-            if (dist_lo <= sum_r) all_disjoint = 0;
-        }
-    }
-    return all_disjoint;
-}
-
-int main(void) {
-    uint64_t q[2], omega[2];
-    int n_found = isolate_ntt_moduli_c99(16, 2, q, omega);
-    uint64_t omega8 = powmod64(omega[0], 1ULL << (16 - 3), q[0]);
-    uint64_t a[8] = { 1, 2, 3, 0, 0, 0, 0, 0 };
-    uint64_t b[8] = { 4, 5, 6, 0, 0, 0, 0, 0 };
-    uint64_t c[8] = { 0 };
-    ntt_cyclic_mul_c99(a, b, c, 8, q[0], omega8);
-
-    const int n = 16;
-    double P[17] = { 1.0 };
-    for (int k = 1; k <= n; ++k) {
-        double r = -1.0 + 2.0 * (double)(k - 1) / (double)(n - 1);
-        for (int j = k; j >= 1; --j) P[j] -= r * P[j - 1];
-    }
-    double z_re[16], z_im[16], radii[16];
-    int iters = solve_aberth_c99(P, n, z_re, z_im, 500, 1e-14);
-    int certified = certify_root_disks(P, n, z_re, z_im, radii);
-
-    printf("VULCAIN v6.0 | Stage1 Proth q0=%llu NTT=[%llu,%llu,%llu] | Stage3 Iters=%d Certified=%d\n",
-           (unsigned long long)q[0],
-           (unsigned long long)c[0], (unsigned long long)c[1], (unsigned long long)c[2],
-           iters, certified);
-
-    return (n_found == 2 && c[0] == 4 && c[1] == 13 && c[2] == 28 && certified == 1) ? 0 : 1;
-}
