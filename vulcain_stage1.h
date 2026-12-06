@@ -177,5 +177,56 @@ int poly_gcd_mod_c99(const uint64_t *A, int degA, const uint64_t *B, int degB, u
     free(a); free(b);
     return da;
 }
+/* Exact Modular Sylvester Resultant Res_y(P(x,y), Q(x,y)) mod q via Interpolation
+ * P_coeffs and Q_coeffs are flattened as [deg_y+1][deg_x+1] (row i = coeff of y^i in x descending/ascending). */
+static uint64_t det_mod_q(uint64_t *M, int n, uint64_t q) {
+    uint64_t det = 1ULL;
+    for (int i = 0; i < n; ++i) {
+        int pivot = i;
+        while (pivot < n && M[pivot * n + i] == 0ULL) ++pivot;
+        if (pivot == n) return 0ULL;
+        if (pivot != i) {
+            for (int j = i; j < n; ++j) {
+                uint64_t tmp = M[i * n + j]; M[i * n + j] = M[pivot * n + j]; M[pivot * n + j] = tmp;
+            }
+            det = (det == 0ULL) ? 0ULL : (q - det);
+        }
+        uint64_t piv_val = M[i * n + i];
+        det = mulmod64(det, piv_val, q);
+        uint64_t inv_piv = powmod64(piv_val, q - 2ULL, q);
+        for (int r = i + 1; r < n; ++r) {
+            uint64_t factor = mulmod64(M[r * n + i], inv_piv, q);
+            if (factor == 0ULL) continue;
+            for (int c = i; c < n; ++c) {
+                uint64_t sub = mulmod64(factor, M[i * n + c], q);
+                M[r * n + c] = (M[r * n + c] >= sub) ? (M[r * n + c] - sub) : (M[r * n + c] + q - sub);
+            }
+        }
+    }
+    return det;
+}
+
+uint64_t eval_sylvester_at_x_mod_q(const uint64_t *P, int dyP, int dxP, const uint64_t *Q, int dyQ, int dxQ, uint64_t x_val, uint64_t q) {
+    int dim = dyP + dyQ;
+    uint64_t *S = (uint64_t *)calloc((size_t)(dim * dim), sizeof(uint64_t));
+    if (!S) return 0ULL;
+    for (int row = 0; row < dyQ; ++row) {
+        for (int i = 0; i <= dyP; ++i) {
+            uint64_t val = 0ULL;
+            for (int j = dxP; j >= 0; --j) val = (mulmod64(val, x_val, q) + P[i * (dxP + 1) + j]) % q;
+            S[row * dim + (row + (dyP - i))] = val;
+        }
+    }
+    for (int row = 0; row < dyP; ++row) {
+        for (int i = 0; i <= dyQ; ++i) {
+            uint64_t val = 0ULL;
+            for (int j = dxQ; j >= 0; --j) val = (mulmod64(val, x_val, q) + Q[i * (dxQ + 1) + j]) % q;
+            S[(dyQ + row) * dim + (row + (dyQ - i))] = val;
+        }
+    }
+    uint64_t res = det_mod_q(S, dim, q);
+    free(S);
+    return res;
+}
 
 #endif
