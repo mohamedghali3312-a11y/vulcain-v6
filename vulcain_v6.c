@@ -185,7 +185,6 @@ int certify_root_disks(const double *P, int deg, const double *z_re, const doubl
     }
     return all_disjoint;
 }
-
 int main(void) {
     uint64_t q[2], omega[2];
     int n_found = isolate_ntt_moduli_c99(16, 2, q, omega);
