@@ -173,6 +173,22 @@ int certify_root_disks(const double *P, int deg, const double *z_re, const doubl
         for (int j = i + 1; j < deg; ++j) {
             if (!isfinite(out_radii[j])) { all_disjoint = 0; continue; }
             fesetround(FE_DOWNWARD); double dist_lo = hypot(z_re[i] - z_re[j], z_im[i] - z_im[j]);
+int certify_root_disks(const double *P, int deg, const double *z_re, const double *z_im, double *out_radii) {
+    int all_disjoint = 1;
+    #pragma omp parallel for schedule(static)
+    for (int j = 0; j < deg; ++j) {
+        CInterval z = { iv_make(z_re[j], z_re[j]), iv_make(z_im[j], z_im[j]) };
+        CInterval p = { iv_make(P[0], P[0]), iv_make(0.0, 0.0) }, dp = { iv_make(0.0, 0.0), iv_make(0.0, 0.0) };
+        for (int k = 1; k <= deg; ++k) {
+            dp = civ_add(civ_mul(dp, z), p);
+            CInterval ck = { iv_make(P[k], P[k]), iv_make(0.0, 0.0) };
+            p = civ_add(civ_mul(p, z), ck);
+        }
+        double p_hi = civ_abs_hi(p), dp_lo = civ_abs_lo(dp);
+        fesetround(FE_UPWARD);
+        out_radii[j] = (dp_lo <= 0.0) ? INFINITY : nextafter(((double)deg * p_hi) / dp_lo, INFINITY);
+        fesetround(FE_TONEAREST);
+    }
     for (int i = 0; i < deg; ++i) {
         if (!isfinite(out_radii[i])) { all_disjoint = 0; continue; }
         for (int j = i + 1; j < deg; ++j) {
@@ -184,22 +200,4 @@ int certify_root_disks(const double *P, int deg, const double *z_re, const doubl
         }
     }
     return all_disjoint;
-}
-int main(void) {
-    uint64_t q[2], omega[2];
-    int n_found = isolate_ntt_moduli_c99(16, 2, q, omega);
-    uint64_t omega8 = powmod64(omega[0], 1ULL << (16 - 3), q[0]);
-    uint64_t a[8] = { 1, 2, 3, 0, 0, 0, 0, 0 }, b[8] = { 4, 5, 6, 0, 0, 0, 0, 0 }, c[8] = { 0 };
-    ntt_cyclic_mul_c99(a, b, c, 8, q[0], omega8);
-    const int n = 16; double P[17] = { 1.0 };
-    for (int k = 1; k <= n; ++k) {
-        double r = -1.0 + 2.0 * (double)(k - 1) / (double)(n - 1);
-        for (int j = k; j >= 1; --j) P[j] -= r * P[j - 1];
-    }
-    double z_re[16], z_im[16], radii[16];
-    int iters = solve_aberth_c99(P, n, z_re, z_im, 500, 1e-14);
-    int certified = certify_root_disks(P, n, z_re, z_im, radii);
-    printf("VULCAIN v6.1 | Proth q0=%llu NTT=[%llu,%llu,%llu] | Iters=%d Certified=%d\n",
-           (unsigned long long)q[0], (unsigned long long)c[0], (unsigned long long)c[1], (unsigned long long)c[2], iters, certified);
-    return (n_found == 2 && c[0] == 4 && c[1] == 13 && c[2] == 28 && certified == 1) ? 0 : 1;
 }
